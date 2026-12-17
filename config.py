@@ -38,6 +38,12 @@ TRANSLATE_TEMPERATURE = 0.1
 TRANSLATE_MAX_TOKENS = 60      # 번역 1줄이면 충분
 TRANSLATE_STOP = ["\n"]        # 첫 줄만 받고 끊음 (학습·평가 때와 같음)
 
+# ---- 일괄 번역 (POST /translate/batch): 용어 사전 수집기가 댓글 문장을 의역할 때 쓴다 ----
+# 토큰은 여기 적지 않는다 → 서버 환경변수 BATCH_TOKEN 으로만 넣는다 (없으면 입구가 꺼져 있음)
+BATCH_MAX_TOKENS = 120       # 댓글 문장은 통화 자막보다 길어서 번역 길이 상한을 따로 둔다
+BATCH_MAX_ITEMS = 50         # 요청 한 번에 받는 문장 수 상한
+BATCH_CONCURRENCY = 8        # LLM 에 동시에 보내는 문장 수
+
 # ---- 중국어 섞임 보정 ----
 FIX_TEMPERATURE = 0.1
 FIX_MAX_TOKENS = 50
