@@ -13,6 +13,7 @@ logging.basicConfig(
 import uvicorn  # noqa: E402
 from fastapi import FastAPI  # noqa: E402
 
+from api.batch import router as batch_router  # noqa: E402
 from api.say import router as say_router  # noqa: E402
 from api.suggest import router as suggest_router  # noqa: E402
 from api.suggest_stream import router as suggest_stream_router  # noqa: E402
@@ -44,6 +45,7 @@ app.include_router(translate_router)
 app.include_router(suggest_router)
 app.include_router(suggest_stream_router)
 app.include_router(say_router)
+app.include_router(batch_router)
 
 
 if __name__ == "__main__":
