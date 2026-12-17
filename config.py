@@ -9,9 +9,10 @@ DATA_DIR = "data"
 QUICK_MATCH_FILE = "quick.json"
 VERBS_FILE = "verbs.txt"
 
-# ---- 사전 원본 (AWS 수집기). 서버 시작 때와 POST /lexicon/reload 때 여기서 받아 온다 ----
+# ---- AWS 수집기 (사전의 원본). 서버 시작 때 사전을 받아 오고, 이 서버의 주소를 알려 준다 ----
 # 토큰은 여기 적지 않는다 → 서버 환경변수 BATCH_TOKEN
-LEXICON_URL = "https://speakmore.uk/collector/lexicon"
+COLLECTOR_URL = "https://speakmore.uk/collector"
+LEXICON_URL = f"{COLLECTOR_URL}/lexicon"     # 서버 시작 때와 POST /lexicon/reload 때 여기서 받는다
 LEXICON_TIMEOUT_SEC = 60
 LEXICON_CACHE_FILE = "lexicon_cache.json"   # 지난번에 받은 사전 보관본 (AWS 에 못 닿을 때 대신 쓴다)
 
