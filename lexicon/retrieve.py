@@ -2,19 +2,24 @@
 import re
 from collections import defaultdict
 
-from qdrant_client.models import FieldCondition, Filter, MatchAny
+from qdrant_client.models import FieldCondition, Filter, MatchAny, MatchValue
 
 from config import COLLECTION_NAME, RETRIEVE_TOP_K, SEARCH_LIMIT
-from lexicon.store import INVERTED_INDEX, TERM_REGEX_CACHE, embed_model, qdrant
+from lexicon.store import INVERTED_INDEX, TERM_DOMAINS, TERM_REGEX_CACHE, embed_model, qdrant
 
 
-def retrieve_hybrid(user_input: str, last_active_domain: str, top_k: int = RETRIEVE_TOP_K):
-    """(매칭된 표제어 목록[점수순, 최대 top_k], 이번 턴의 도메인) 을 돌려준다."""
-    present_terms = _find_present_terms(user_input)
+def retrieve_hybrid(user_input: str, last_active_domain: str, top_k: int = RETRIEVE_TOP_K,
+                    only_domains: set | None = None):
+    """(매칭된 표제어 목록[점수순, 최대 top_k], 이번 턴의 도메인) 을 돌려준다.
+
+    only_domains 를 주면 그 분야의 사전만 본다. 다른 분야의 표제어는 글자가 같아도 걸리지 않는다.
+    (일괄 번역은 문장의 분야를 알고 있어서 이걸 쓴다. 통화 자막은 분야를 문장에서 알아내야 해서 안 쓴다.)
+    """
+    present_terms = _find_present_terms(user_input, only_domains)
     if not present_terms:
         return [], last_active_domain
 
-    term_groups = _search_meanings(user_input, present_terms)
+    term_groups = _search_meanings(user_input, present_terms, only_domains)
 
     resolved = []
     for term, items in term_groups.items():
@@ -29,35 +34,41 @@ def retrieve_hybrid(user_input: str, last_active_domain: str, top_k: int = RETRI
     return sorted(resolved, key=lambda x: x["score"], reverse=True)[:top_k], new_domain
 
 
-def _find_present_terms(user_input: str) -> set:
+def _find_present_terms(user_input: str, only_domains: set | None) -> set:
     """문장에 실제로 들어 있는 표제어. 더 긴 표제어에 포함된 짧은 건 뺀다."""
     clean = re.sub(r"[^a-z0-9\s]", "", user_input.lower()).strip()
 
     candidates = set()
     for w in set(re.findall(r"\b\w+\b", clean)):
         candidates.update(INVERTED_INDEX.get(w, ()))
+    if only_domains:
+        candidates = {t for t in candidates if TERM_DOMAINS[t] & only_domains}
 
     found = {t for t in candidates if TERM_REGEX_CACHE[t].search(clean)}
     return {t for t in found if not any(t != other and t in other for other in found)}
 
 
-def _search_meanings(user_input: str, terms: set) -> dict:
-    """표제어별로 후보 뜻들을 문장과의 유사도 점수와 함께 모은다."""
-    term_filter = Filter(must=[FieldCondition(key="term", match=MatchAny(any=list(terms)))])
-    result = qdrant.query_points(
-        collection_name=COLLECTION_NAME,
-        query=embed_model.encode(user_input).tolist(),
-        query_filter=term_filter,
-        limit=SEARCH_LIMIT,
-    )
+def _search_meanings(user_input: str, terms: set, only_domains: set | None) -> dict:
+    """표제어별로 후보 뜻들을 문장과의 유사도 점수와 함께 모은다.
+
+    표제어마다 따로 검색한다. 한꺼번에 검색하면 예문이 많은 표제어가 결과를 다 차지해서
+    다른 표제어가 밀려난다 (롤 사전처럼 한 표제어에 예문이 수십 개일 때).
+    """
+    query = embed_model.encode(user_input).tolist()
+    domain_filter = ([FieldCondition(key="domain", match=MatchAny(any=list(only_domains)))]
+                     if only_domains else [])
 
     groups = defaultdict(list)
-    for hit in result.points:
-        p = hit.payload
-        groups[p["term"]].append({
-            "domain": p["domain"], "meaning": p["meaning"],
-            "pos": p["pos"], "score": hit.score,
-        })
+    for term in terms:
+        term_filter = Filter(must=[FieldCondition(key="term", match=MatchValue(value=term))] + domain_filter)
+        result = qdrant.query_points(
+            collection_name=COLLECTION_NAME, query=query, query_filter=term_filter, limit=SEARCH_LIMIT)
+        for hit in result.points:
+            p = hit.payload
+            groups[term].append({
+                "domain": p["domain"], "meaning": p["meaning"],
+                "pos": p["pos"], "score": hit.score,
+            })
     return groups
 
 
