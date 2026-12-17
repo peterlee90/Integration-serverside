@@ -7,6 +7,9 @@ from qdrant_client.models import FieldCondition, Filter, MatchAny, MatchValue
 from config import COLLECTION_NAME, RETRIEVE_TOP_K, SEARCH_LIMIT
 from lexicon.store import INVERTED_INDEX, TERM_DOMAINS, TERM_REGEX_CACHE, embed_model, qdrant
 
+_SYMBOLS = re.compile(r"[^a-z0-9\s]")
+_POSSESSIVE = re.compile(r"['’]s\b")     # Vi's, Cait's 의 's
+
 
 def retrieve_hybrid(user_input: str, last_active_domain: str, top_k: int = RETRIEVE_TOP_K,
                     only_domains: set | None = None):
@@ -35,16 +38,22 @@ def retrieve_hybrid(user_input: str, last_active_domain: str, top_k: int = RETRI
 
 
 def _find_present_terms(user_input: str, only_domains: set | None) -> set:
-    """문장에 실제로 들어 있는 표제어. 더 긴 표제어에 포함된 짧은 건 뺀다."""
-    clean = re.sub(r"[^a-z0-9\s]", "", user_input.lower()).strip()
+    """문장에 실제로 들어 있는 표제어. 더 긴 표제어에 포함된 짧은 건 뺀다.
+
+    문장을 두 가지 모양으로 본다: 기호만 지운 것("archangels staff")과 소유격 's 를 뗀 것("vi ultimate").
+    앞의 것만 보면 "Vi's ultimate" 가 "vis ultimate" 가 되어 표제어 vi 를 못 찾는다.
+    """
+    lowered = user_input.lower()
+    shapes = {_SYMBOLS.sub("", lowered).strip(), _SYMBOLS.sub("", _POSSESSIVE.sub("", lowered)).strip()}
 
     candidates = set()
-    for w in set(re.findall(r"\b\w+\b", clean)):
-        candidates.update(INVERTED_INDEX.get(w, ()))
+    for shape in shapes:
+        for w in set(re.findall(r"\b\w+\b", shape)):
+            candidates.update(INVERTED_INDEX.get(w, ()))
     if only_domains:
         candidates = {t for t in candidates if TERM_DOMAINS[t] & only_domains}
 
-    found = {t for t in candidates if TERM_REGEX_CACHE[t].search(clean)}
+    found = {t for t in candidates if any(TERM_REGEX_CACHE[t].search(shape) for shape in shapes)}
     return {t for t in found if not any(t != other and t in other for other in found)}
 
 
