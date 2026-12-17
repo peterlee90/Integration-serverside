@@ -22,6 +22,7 @@ qdrant = QdrantClient(":memory:")
 
 INVERTED_INDEX = defaultdict(set)   # 단어(활용형) → 그 단어가 들어간 표제어들
 TERM_REGEX_CACHE = {}               # 표제어 → 문장에서 찾는 정규식
+TERM_DOMAINS = defaultdict(set)     # 표제어 → 그 표제어가 실린 분야들 (분야를 정해 놓고 찾을 때 쓴다)
 
 # 문장에서 표제어를 찾을 때 retrieve.py 가 기호를 지우고 찾는다 ("alley-ooped" → "alleyooped").
 # 표제어도 똑같이 지워서 색인해야 하이픈·아포스트로피가 든 표제어(alley-oop, 3-and-d)가 걸린다.
@@ -33,9 +34,12 @@ def init_vector_db() -> int:
     load_irregular_verbs(os.path.join(DATA_DIR, VERBS_FILE))
     entries = load_entries()
 
-    index, regexes, texts, payloads = defaultdict(set), {}, [], []
+    # 한 표제어에 품사가 여럿이면(alley-oop: 명사·동사) 하나라도 동사일 때 활용형까지 찾는다
+    verbs = {term for _, term, pos, *_ in entries if pos == "verb"}
+    index, regexes, domains, texts, payloads = defaultdict(set), {}, defaultdict(set), [], []
     for dom, term, pos, mean, en_ex, kr_ex in entries:
-        _index_term(term, pos, index, regexes)
+        _index_term(term, term in verbs, index, regexes)
+        domains[term].add(dom)
         texts.append(f"[{term}] {en_ex}")
         payloads.append({"domain": dom, "term": term, "pos": pos, "meaning": mean,
                          "en_example": en_ex, "kr_example": kr_ex})
@@ -51,6 +55,8 @@ def init_vector_db() -> int:
     INVERTED_INDEX.update(index)
     TERM_REGEX_CACHE.clear()
     TERM_REGEX_CACHE.update(regexes)
+    TERM_DOMAINS.clear()
+    TERM_DOMAINS.update(domains)
     logger.info(f"[사전 벡터 DB 완료] 총 {len(vectors)}개 인코딩, 표제어 {len(regexes)}개.")
     return len(vectors)
 
@@ -65,16 +71,16 @@ def _reset_collection():
     )
 
 
-def _index_term(term: str, pos: str, index: dict, regexes: dict):
+def _index_term(term: str, is_verb: bool, index: dict, regexes: dict):
     """표제어 정규식을 만들고 역색인에 등록 (같은 표제어는 처음 한 번만)."""
     if term in regexes:
         return
     plain = " ".join(_SYMBOLS.sub("", term).split())   # 기호를 지운 모양으로 찾는다
     if not plain:
         return
-    regexes[term] = re.compile(build_phrasal_regex(plain, pos), re.IGNORECASE)
+    regexes[term] = re.compile(build_phrasal_regex(plain, "verb" if is_verb else ""), re.IGNORECASE)
     for w in plain.split():
-        if pos == "verb":
+        if is_verb:
             for form in get_verb_forms(w):
                 index[form.lower()].add(term)
         else:
