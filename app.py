@@ -21,6 +21,7 @@ from api.suggest_stream import router as suggest_stream_router  # noqa: E402
 from api.translate import router as translate_router  # noqa: E402
 from config import HOST, PORT  # noqa: E402
 from lexicon import quick_match  # noqa: E402
+from lexicon.announce import announce_to_collector  # noqa: E402
 from lexicon.store import init_vector_db  # noqa: E402
 
 logger = logging.getLogger("app")
@@ -37,6 +38,7 @@ async def lifespan(app: FastAPI):
     init_vector_db()
     quick_match.init_exact_matches()
     logger.info(f"EXACT_MATCH_DICT 크기: {len(quick_match.EXACT_MATCH_DICT)}")
+    announce_to_collector()
     yield
     logger.info("===== 서버 종료 =====")
 
