@@ -9,6 +9,12 @@ DATA_DIR = "data"
 QUICK_MATCH_FILE = "quick.json"
 VERBS_FILE = "verbs.txt"
 
+# ---- 사전 원본 (AWS 수집기). 서버 시작 때와 POST /lexicon/reload 때 여기서 받아 온다 ----
+# 토큰은 여기 적지 않는다 → 서버 환경변수 BATCH_TOKEN
+LEXICON_URL = "https://speakmore.uk/collector/lexicon"
+LEXICON_TIMEOUT_SEC = 60
+LEXICON_CACHE_FILE = "lexicon_cache.json"   # 지난번에 받은 사전 보관본 (AWS 에 못 닿을 때 대신 쓴다)
+
 # ---- LLM (SGLang OpenAI 호환 서버, 같은 Pod 안) ----
 LLM_BASE_URL = "http://localhost:8000/v1"
 LLM_API_KEY = "EMPTY"
